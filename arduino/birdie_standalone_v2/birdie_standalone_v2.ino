@@ -30,11 +30,13 @@
 #include <SensirionI2CScd4x.h>
 #include <ESP32Servo.h>
 #include "esp_sleep.h"
+#include "driver/gpio.h"
 
 // ── Broches matérielles ──────────────────────────────────────────────────────
 #define PIN_I2C_SDA         22
 #define PIN_I2C_SCL         23
 #define PIN_SERVO           2
+#define PIN_POWER_SERVO     1   // GPIO1 (D1 sur XIAO) - Coupure MOSFET 5V (0 µA en veille)
 #define PIN_BUZZER          21  // Broche D3 (GPIO21 sur XIAO ESP32-C6) pour buzzer passif
 #define PIN_ADC_BATTERY     0   // GPIO0 (A0 sur XIAO)
 #define PIN_BOOT_BUTTON     9   // Bouton BOOT de la carte XIAO ESP32-C6
@@ -99,16 +101,21 @@ void playBirdChirp() {
 // ── Gestion du servomoteur ──────────────────────────────────────────────────
 void moveBird(bool down) {
   Serial.printf("[SERVO] Mouvement oiseau -> %s\n", down ? "BAS (Alerte)" : "HAUT (Air pur)");
+  digitalWrite(PIN_POWER_SERVO, LOW); // Allume l'alimentation 5V Boost (P-MOSFET passant)
+  delay(50); // Temps de stabilisation du 5V Boost
   airServo.attach(PIN_SERVO, 500, 2500);
   airServo.write(down ? SERVO_ANGLE_DOWN : SERVO_ANGLE_UP);
   delay(2500); // Laisse 2.5s au moteur pour terminer sa rotation complète sous charge
   airServo.detach(); // Coupe le PWM pour supprimer tout courant de maintien
+  digitalWrite(PIN_POWER_SERVO, HIGH); // Coupe l'alimentation 5V Boost (0.0 µA en veille !)
   bird_is_down = down;
 }
 
 // ── Animation alerte visuelle batterie faible ────────────────────────────────
 void alertLowBatteryVisual() {
   Serial.println("[BATTERIE] 🪫 ALERTE : Batterie faible ! Animation distinctive du servo...");
+  digitalWrite(PIN_POWER_SERVO, LOW);
+  delay(50);
   airServo.attach(PIN_SERVO);
   
   // Petite animation : monte à 90°, descend à 45°, remonte à 90°
@@ -123,6 +130,7 @@ void alertLowBatteryVisual() {
   airServo.write(bird_is_down ? SERVO_ANGLE_DOWN : SERVO_ANGLE_UP);
   delay(1000);
   airServo.detach();
+  digitalWrite(PIN_POWER_SERVO, HIGH);
 }
 
 // ── Mesure de la tension batterie ────────────────────────────────────────────
@@ -175,6 +183,8 @@ void checkAndHandleCalibration() {
         scd4x.persistSettings(); // Enregistrement en mémoire flash non-volatile du SCD41
         
         // Confirmation visuelle : double battement de l'oiseau
+        digitalWrite(PIN_POWER_SERVO, LOW);
+        delay(50);
         airServo.attach(PIN_SERVO);
         for (int i = 0; i < 2; i++) {
           airServo.write(180);
@@ -185,6 +195,7 @@ void checkAndHandleCalibration() {
         airServo.write(180);
         delay(500);
         airServo.detach();
+        digitalWrite(PIN_POWER_SERVO, HIGH);
       } else {
         Serial.printf("[CALIBRATION] ❌ Échec de calibration FRC (Code erreur: %u). Capteur non stabilisé.\n", err);
       }
@@ -194,7 +205,11 @@ void checkAndHandleCalibration() {
 
 // ── Mise en veille profonde (Deep-Sleep) ─────────────────────────────────────
 void enterDeepSleep(uint64_t seconds) {
+  scd4x.powerDown(); // Place le capteur SCD41 en mode Low-Power Sleep (18 µA)
   Wire.end(); // Coupe le bus I2C avant l'endormissement
+  digitalWrite(PIN_POWER_SERVO, HIGH);
+  gpio_hold_en((gpio_num_t)PIN_POWER_SERVO);
+  gpio_deep_sleep_hold_en();
   esp_sleep_enable_timer_wakeup(seconds * 1000000ULL);
   Serial.printf("[SLEEP] Mise en Deep-Sleep pendant %llu s (< 10 µA)...\n\n", seconds);
   Serial.flush();
@@ -204,6 +219,9 @@ void enterDeepSleep(uint64_t seconds) {
 void setup() {
   Serial.begin(115200);
   delay(30);
+
+  pinMode(PIN_POWER_SERVO, OUTPUT);
+  digitalWrite(PIN_POWER_SERVO, HIGH); // Éteint par défaut (0.0 µA en veille)
 
   Serial.println("==========================================");
   Serial.println("🐦 Birdie DIY — Standalone v2 (Batterie & FRC)");

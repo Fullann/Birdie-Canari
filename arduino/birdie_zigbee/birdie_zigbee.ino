@@ -25,6 +25,8 @@
  */
 
 #include <Arduino.h>
+#include <time.h>
+#include <sys/time.h>
 #ifndef ZIGBEE_MODE_ED
 #define ZIGBEE_MODE_ED
 #endif
@@ -43,7 +45,13 @@
 // Intervalles de sommeil en mode Batterie (Smart Eco Mode officiel) :
 #define INTERVAL_NORMAL_SEC     300   // 5 minutes en air sain (< 1000 ppm)
 #define INTERVAL_ALERT_SEC      60    // 1 minute pendant l'alerte (> 1000 ppm) pour compter les 10 min réelles
-#define INTERVAL_DOWN_SEC       120   // 2 minutes quand l'oiseau est penché en bas
+#define INTERVAL_DOWN_SEC       300   // 5 minutes quand l'oiseau est penché (évite 30 réveils/h la nuit !)
+
+// ── Mode Nuit Basse Consommation (1 mesure / heure de 22h à 7h) ─────────────
+#define NIGHT_MODE_ENABLED      true
+#define NIGHT_START_HOUR        22    // Heure de début de la nuit (22h00)
+#define NIGHT_END_HOUR          7     // Heure de fin de la nuit (07h00)
+#define INTERVAL_NIGHT_SEC      3600  // 1 heure (3600 secondes) de veille entre 22h et 7h
 
 // Intervalle de mesure en mode Secteur USB permanent (secondes)
 #define MAINS_INTERVAL_SEC      30    // 30 secondes
@@ -56,6 +64,7 @@
 #define PIN_I2C_SDA             22
 #define PIN_I2C_SCL             23
 #define PIN_SERVO               2
+#define PIN_POWER_SERVO         1   // GPIO1 (D1 sur XIAO) - Coupure MOSFET 5V (0 µA en veille)
 #define PIN_ADC_BATTERY         0   // GPIO0 (A0)
 #define PIN_BOOT_BUTTON         9   // Bouton BOOT sur XIAO ESP32-C6
 
@@ -83,6 +92,8 @@
 RTC_DATA_ATTR bool bird_is_down = false;
 RTC_DATA_ATTR bool is_first_boot = true;
 RTC_DATA_ATTR int  consecutive_minutes_above = 0;
+RTC_DATA_ATTR float last_valid_battery_volts = 0.0f;
+RTC_DATA_ATTR bool rtc_clock_initialized = false;
 
 SensirionI2CScd4x scd4x;
 Servo airServo;
@@ -99,17 +110,23 @@ void moveBird(bool down) {
                 down ? "BAS (Aérer !)" : "HAUT (Air sain)",
                 down ? SERVO_ANGLE_DOWN : SERVO_ANGLE_UP);
 
+  digitalWrite(PIN_POWER_SERVO, LOW); // Allume l'alimentation 5V Boost (P-MOSFET passant)
+  delay(50); // Temps de stabilisation du 5V Boost
+
   // Élargissement de la plage d'impulsion (500 à 2500 µs) pour aller chercher les 20° supplémentaires
   airServo.attach(PIN_SERVO, 500, 2500);
   airServo.write(down ? SERVO_ANGLE_DOWN : SERVO_ANGLE_UP);
   delay(2500); // 2.5 secondes complètes pour vaincre la friction et aller au bout
-  airServo.detach(); // Coupe le PWM pour supprimer tout courant de veille
+  airServo.detach(); // Coupe le PWM
+  digitalWrite(PIN_POWER_SERVO, HIGH); // Coupe l'alimentation 5V Boost (0.0 µA en veille !)
   bird_is_down = down;
 }
 
 // ── Test visuel de la course au tout premier démarrage ──────────────────────
 void testServoSwing() {
   Serial.println("\n[SERVO TEST] 🧪 Test de calibration de course complète...");
+  digitalWrite(PIN_POWER_SERVO, LOW); // Allume l'alimentation 5V Boost
+  delay(50);
   airServo.attach(PIN_SERVO, 500, 2500);
 
   Serial.printf("[SERVO TEST] 1. Vers position HAUT (%d°)...\n", SERVO_ANGLE_UP);
@@ -125,14 +142,32 @@ void testServoSwing() {
   delay(2500);
 
   airServo.detach();
+  digitalWrite(PIN_POWER_SERVO, HIGH); // Coupe l'alimentation 5V Boost (0.0 µA !)
   bird_is_down = false;
   Serial.println("[SERVO TEST] ✅ Test terminé avec succès ! Oiseau prêt en HAUT.\n");
 }
 
-// ── Mesure de la tension batterie ────────────────────────────────────────────
+// ── Mesure lissée de la tension batterie (Multi-échantillonnage + Anti-spikes) ──
 float readBatteryVoltage() {
-  uint32_t mv = analogReadMilliVolts(PIN_ADC_BATTERY);
-  return (mv * 2.0f) / 1000.0f; // Pont diviseur 100k/100k (facteur 2)
+  // 16 échantillons espacés de 2 ms pour éliminer le bruit haute fréquence de l'ADC
+  uint32_t total_mv = 0;
+  for (int i = 0; i < 16; i++) {
+    total_mv += analogReadMilliVolts(PIN_ADC_BATTERY);
+    delay(2);
+  }
+  uint32_t avg_mv = total_mv / 16;
+  float v = (avg_mv * 2.0f) / 1000.0f; // Pont diviseur 100k/100k (facteur 2)
+
+  // Filtre de plausibilité physique :
+  // Une batterie chimique LiPo ne peut pas chuter brutalement de plus de 0.25V en 2 min
+  // sans charge active. Si c'est le cas (bruit de commutation RF), on ignore le pic.
+  if (last_valid_battery_volts > 2.8f && (last_valid_battery_volts - v > 0.25f)) {
+    Serial.printf("[BATTERY] ⚠️ Pic parasite détecté (%.2f V ignoré, maintien %.2f V)\n", v, last_valid_battery_volts);
+    return last_valid_battery_volts;
+  }
+
+  last_valid_battery_volts = v;
+  return v;
 }
 
 int getBatteryPercentage(float v) {
@@ -232,8 +267,85 @@ void checkBootButtonReset() {
   }
 }
 
-// ── Logique officielle Birdie (10 min > 1000 ppm) ───────────────────────────
+// ── Gestion de l'horloge interne RTC & Mode Nuit (22h - 7h) ──────────────────
+time_t getBuildEpoch() {
+  const char *date_str = __DATE__; // "Mmm dd yyyy"
+  const char *time_str = __TIME__; // "hh:mm:ss"
+
+  char s_month[5];
+  int day, year;
+  int hour, minute, second;
+  static const char month_names[] = "JanFebMarAprMayJunJulAugSepOctNovDec";
+
+  sscanf(date_str, "%s %d %d", s_month, &day, &year);
+  sscanf(time_str, "%d:%d:%d", &hour, &minute, &second);
+
+  char *p = strstr(month_names, s_month);
+  int month = p ? (p - month_names) / 3 : 0;
+
+  struct tm t;
+  memset(&t, 0, sizeof(t));
+  t.tm_mon  = month;
+  t.tm_mday = day;
+  t.tm_year = year - 1900;
+  t.tm_hour = hour;
+  t.tm_min  = minute;
+  t.tm_sec  = second;
+  t.tm_isdst = -1;
+
+  return mktime(&t);
+}
+
+void initClockIfNeeded() {
+  if (!rtc_clock_initialized) {
+    time_t build_epoch = getBuildEpoch();
+    struct timeval tv = { .tv_sec = build_epoch, .tv_usec = 0 };
+    settimeofday(&tv, NULL);
+    rtc_clock_initialized = true;
+    struct tm *t = localtime(&build_epoch);
+    if (t) {
+      Serial.printf("[CLOCK] 🕒 Horloge initialisée à l'heure locale de téléversement : %02d:%02d:%02d\n",
+                    t->tm_hour, t->tm_min, t->tm_sec);
+    }
+  } else {
+    time_t now = time(NULL);
+    struct tm *t = localtime(&now);
+    if (t) {
+      Serial.printf("[CLOCK] 🕒 Heure locale courante (RTC) : %02d:%02d:%02d\n",
+                    t->tm_hour, t->tm_min, t->tm_sec);
+    }
+  }
+}
+
+bool isNightTime() {
+#if NIGHT_MODE_ENABLED
+  time_t now = time(NULL);
+  struct tm *t = localtime(&now);
+  if (!t) return false;
+  int h = t->tm_hour;
+  if (NIGHT_START_HOUR > NIGHT_END_HOUR) {
+    return (h >= NIGHT_START_HOUR || h < NIGHT_END_HOUR);
+  } else {
+    return (h >= NIGHT_START_HOUR && h < NIGHT_END_HOUR);
+  }
+#else
+  return false;
+#endif
+}
+
+// ── Logique officielle Birdie (10 min > 1000 ppm) avec Mode Nuit (22h - 7h) ──
 void updateBirdLogic(uint16_t co2, uint32_t &next_sleep_sec) {
+  // 🌙 1. Mode Nuit (22h00 à 07h00) : Mesure 1 fois par heure (3600s), moteur silencieux
+  if (isNightTime()) {
+    time_t now = time(NULL);
+    struct tm *t = localtime(&now);
+    Serial.printf("[NUIT] 🌙 Mode Nuit actif (%02d:%02d) : Sommeil d'1 heure (3600s), moteur silencieux.\n",
+                  t ? t->tm_hour : 0, t ? t->tm_min : 0);
+    next_sleep_sec = INTERVAL_NIGHT_SEC; // 3600 secondes = 1 heure
+    return;
+  }
+
+  // ☀️ 2. Mode Jour : Comportement officiel Birdie
   if (!bird_is_down) {
     if (co2 > THRESHOLD_CO2_HIGH) {
       consecutive_minutes_above++;
@@ -241,7 +353,7 @@ void updateBirdLogic(uint16_t co2, uint32_t &next_sleep_sec) {
       if (consecutive_minutes_above >= MINUTES_TO_DROP) {
         Serial.println("[ACTION] 🚨 10 minutes consécutives dépassées -> Descente de l'oiseau !");
         moveBird(true);
-        next_sleep_sec = INTERVAL_DOWN_SEC; // 2 min quand l'oiseau est penché
+        next_sleep_sec = INTERVAL_DOWN_SEC; // 5 min quand l'oiseau est penché
       } else {
         // En mode comptage alerte : on dort 60 secondes pour compter 1 min à la fois
         next_sleep_sec = INTERVAL_ALERT_SEC;
@@ -261,7 +373,7 @@ void updateBirdLogic(uint16_t co2, uint32_t &next_sleep_sec) {
       next_sleep_sec = INTERVAL_NORMAL_SEC; // 5 min en air sain
     } else {
       Serial.printf("[INFO] Air toujours pollué (%u ppm). Maintien en bas.\n", co2);
-      next_sleep_sec = INTERVAL_DOWN_SEC;   // 2 min de veille
+      next_sleep_sec = INTERVAL_DOWN_SEC;   // 5 min de veille
     }
   }
 }
@@ -319,6 +431,11 @@ void setup() {
   Serial.println("==========================================");
 
   pinMode(PIN_BOOT_BUTTON, INPUT_PULLUP);
+  pinMode(PIN_POWER_SERVO, OUTPUT);
+  digitalWrite(PIN_POWER_SERVO, HIGH); // Éteint par défaut (0.0 µA en veille)
+
+  // Initialisation de l'horloge interne RTC pour la gestion du mode nuit (22h - 7h)
+  initClockIfNeeded();
 
   // 1. Initialisation I2C et stabilisation du bus
   Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL);
@@ -329,7 +446,9 @@ void setup() {
   // En mode secteur : lancer les mesures périodiques automatiques
   scd4x.startPeriodicMeasurement();
 #else
-  // En mode batterie : arrêter les mesures périodiques pour single-shot
+  // En mode batterie : réveiller le SCD41 de sa veille profonde (18 µA -> Idle)
+  scd4x.wakeUp();
+  // Arrêter d'éventuelles mesures périodiques pour single-shot
   scd4x.stopPeriodicMeasurement();
   delay(500); // 500 ms obligatoires selon la datasheet Sensirion
 #endif
@@ -359,6 +478,7 @@ void setup() {
   if (!measurementOk) {
     Serial.println("[AVERTISSEMENT] ❌ Échec mesure SCD41. Pas d'envoi radio pour préserver l'historique.");
     // Sommeil court de 60s pour retenter sans polluer Home Assistant avec des 0
+    scd4x.powerDown();
     Wire.end();
     esp_sleep_enable_timer_wakeup(60ULL * 1000000ULL);
     esp_deep_sleep_start();
@@ -382,18 +502,23 @@ void setup() {
   // ── Cycle Mode Batterie (Deep-Sleep) ───────────────────────────────────────
   if (Zigbee.connected()) {
     sendDataReport(co2, temp, hum, batPercent, batVolts);
-    // Attendre 2 secondes que la trame Zigbee soit acquittée (APS ACK)
-    delay(2000);
+    // 500 ms suffisent pour que la trame APS soit transmise sans gaspiller la batterie
+    delay(500);
   }
 
   // Mise à jour de la mécanique de l'oiseau et durée du prochain sommeil
   uint32_t next_sleep_sec = INTERVAL_NORMAL_SEC;
   updateBirdLogic(co2, next_sleep_sec);
 
-  // Extinction propre et mise en sommeil
+  // Extinction propre et mise en sommeil ultra basse consommation
   Serial.printf("[SLEEP] Mise en veille profonde pour %u secondes...\n", next_sleep_sec);
   Serial.flush();
+  // Placer le capteur SCD41 en mode Low-Power Sleep (18 µA au lieu de 3.5 mA !)
+  scd4x.powerDown();
   Wire.end();
+  digitalWrite(PIN_POWER_SERVO, HIGH);
+  gpio_hold_en((gpio_num_t)PIN_POWER_SERVO);
+  gpio_deep_sleep_hold_en();
   esp_sleep_enable_timer_wakeup((uint64_t)next_sleep_sec * 1000000ULL);
   esp_deep_sleep_start();
 #endif
@@ -407,7 +532,11 @@ void loop() {
   static unsigned long lastMeasureTime = 0;
   checkBootButtonReset();
 
-  if (millis() - lastMeasureTime >= ((unsigned long)MAINS_INTERVAL_SEC * 1000UL)) {
+  unsigned long currentInterval = isNightTime()
+    ? ((unsigned long)INTERVAL_NIGHT_SEC * 1000UL)
+    : ((unsigned long)MAINS_INTERVAL_SEC * 1000UL);
+
+  if (millis() - lastMeasureTime >= currentInterval) {
     lastMeasureTime = millis();
 
     uint16_t co2 = 0;

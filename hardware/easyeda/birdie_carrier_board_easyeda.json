@@ -1,0 +1,96 @@
+{
+  "head": {
+    "docType": "1",
+    "editorVersion": "6.5.22",
+    "newUID": "birdie_carrier_board_v1",
+    "c_para": {
+      "name": "Birdie Carrier Board 71x30mm",
+      "package": "",
+      "BOM_Supplier": "LCSC",
+      "Contributor": "Birdie-Canari DIY Project"
+    }
+  },
+  "itemType": "EasyEDA Source",
+  "title": "Birdie Carrier Board (71x30mm)",
+  "description": "All-in-one Carrier Board for Seeed Studio XIAO ESP32-C6, Sensirion SCD41, SG90 Servo with 5V MOSFET cutoff and filtered battery monitoring.",
+  "dimensions": {
+    "width": 71.0,
+    "height": 30.0,
+    "thickness": 1.6
+  },
+  "nets": [
+    {
+      "name": "GND",
+      "connections": ["J1.2", "SW1.3", "R2.2", "C1.2", "C2.2", "C3.2", "Q2.E", "J2.1", "J3.2", "U1.9", "BZ1.2"]
+    },
+    {
+      "name": "VBAT_RAW",
+      "connections": ["J1.1", "SW1.1"]
+    },
+    {
+      "name": "VBAT_SW",
+      "connections": ["SW1.2", "R1.1", "C2.1", "U2.IN", "U1.BAT_PAD"]
+    },
+    {
+      "name": "VBAT_SENSE",
+      "connections": ["R1.2", "R2.1", "C1.1", "U1.D0_A0"]
+    },
+    {
+      "name": "5V_RAW",
+      "connections": ["U2.OUT", "C3.1", "Q1.S", "R3.1", "U1.5V_IN"]
+    },
+    {
+      "name": "5V_SERVO",
+      "connections": ["Q1.D", "J2.2"]
+    },
+    {
+      "name": "MOSFET_GATE",
+      "connections": ["Q1.G", "R3.2", "Q2.C"]
+    },
+    {
+      "name": "SERVO_POWER_CTRL",
+      "connections": ["U1.D1_GPIO1", "R4.1"]
+    },
+    {
+      "name": "NPN_BASE",
+      "connections": ["R4.2", "Q2.B"]
+    },
+    {
+      "name": "SERVO_PWM",
+      "connections": ["U1.D2_GPIO2", "J2.3"]
+    },
+    {
+      "name": "BUZZER_CTRL",
+      "connections": ["U1.D3_GPIO21", "BZ1.1"]
+    },
+    {
+      "name": "I2C_SDA",
+      "connections": ["U1.D4_GPIO22", "J3.4"]
+    },
+    {
+      "name": "I2C_SCL",
+      "connections": ["U1.D5_GPIO23", "J3.3"]
+    },
+    {
+      "name": "3V3",
+      "connections": ["U1.3V3", "J3.1"]
+    }
+  ],
+  "components": [
+    { "designator": "U1", "name": "Seeed Studio XIAO ESP32-C6", "package": "MODULE14-2.54-15.24MM", "position": [35.5, 15.0] },
+    { "designator": "J1", "name": "JST-PH-2P Battery Connector", "package": "JST-PH-2P-RA", "lcsc": "C131337", "position": [10.0, 24.0] },
+    { "designator": "SW1", "name": "Slide Switch SPDT ON/OFF", "package": "SW-SPDT-SMD", "lcsc": "C319005", "position": [20.0, 24.0] },
+    { "designator": "J2", "name": "Servo SG90 Connector 3-pin", "package": "HDR-1X3-2.54", "lcsc": "C37213", "position": [50.0, 24.0] },
+    { "designator": "J3", "name": "SCD41 I2C Connector 4-pin", "package": "HDR-1X4-2.54", "lcsc": "C47647", "position": [62.0, 24.0] },
+    { "designator": "Q1", "name": "AO3401A P-MOSFET", "package": "SOT-23", "lcsc": "C15127", "position": [44.0, 18.0] },
+    { "designator": "Q2", "name": "S8050 NPN Transistor", "package": "SOT-23", "lcsc": "C2146", "position": [44.0, 12.0] },
+    { "designator": "R1", "name": "Resistor 100k 1%", "package": "0805", "lcsc": "C17407", "position": [12.0, 15.0] },
+    { "designator": "R2", "name": "Resistor 100k 1%", "package": "0805", "lcsc": "C17407", "position": [12.0, 10.0] },
+    { "designator": "R3", "name": "Resistor 47k 1%", "package": "0805", "lcsc": "C17415", "position": [40.0, 18.0] },
+    { "designator": "R4", "name": "Resistor 4.7k 1%", "package": "0805", "lcsc": "C17673", "position": [40.0, 12.0] },
+    { "designator": "C1", "name": "Capacitor 100nF 50V X7R", "package": "0805", "lcsc": "C49678", "position": [16.0, 10.0] },
+    { "designator": "C2", "name": "Capacitor 10uF 16V X5R", "package": "0805", "lcsc": "C15849", "position": [25.0, 18.0] },
+    { "designator": "C3", "name": "Capacitor 10uF 16V X5R", "package": "0805", "lcsc": "C15849", "position": [25.0, 12.0] },
+    { "designator": "BZ1", "name": "Passive Buzzer 9x9mm", "package": "BUZZER-SMD-9X9", "lcsc": "C96384", "position": [58.0, 10.0] }
+  ]
+}

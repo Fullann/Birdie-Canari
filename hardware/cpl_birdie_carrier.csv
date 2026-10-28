@@ -1,0 +1,5 @@
+Designator,Val,Package,Mid X,Mid Y,Rotation,Layer
+Q1,AO3401A,SOT-23,13.00,12.35,180,Top
+R1,100k,0805,24.00,5.00,90,Top
+R2,100k,0805,21.00,5.00,90,Top
+C1,100nF,0805,18.00,5.00,90,Top

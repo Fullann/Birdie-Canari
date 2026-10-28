@@ -37,11 +37,13 @@
 #include <BLEServer.h>
 #include <BLEAdvertising.h>
 #include "esp_sleep.h"
+#include "driver/gpio.h"
 
 // ── Broches matérielles ──────────────────────────────────────────────────────
 #define PIN_I2C_SDA         22
 #define PIN_I2C_SCL         23
 #define PIN_SERVO           2
+#define PIN_POWER_SERVO     1   // GPIO1 (D1 sur XIAO) - Coupure MOSFET 5V (0 µA en veille)
 #define PIN_BUZZER          21  // Broche D3 (GPIO21 sur XIAO ESP32-C6) pour buzzer passif
 #define PIN_ADC_BATTERY     0   // GPIO0 (A0 sur XIAO)
 #define PIN_BOOT_BUTTON     9   // Bouton BOOT (Calibration FRC)
@@ -99,16 +101,21 @@ void playBirdChirp() {
 // ── Mouvement physique du servomoteur ────────────────────────────────────────
 void moveBird(bool down) {
   Serial.printf("[SERVO] Mouvement oiseau -> %s\n", down ? "BAS (Alerte)" : "HAUT (Air sain)");
+  digitalWrite(PIN_POWER_SERVO, LOW); // Allume l'alimentation 5V Boost (P-MOSFET passant)
+  delay(50); // Temps de stabilisation du 5V Boost
   airServo.attach(PIN_SERVO, 500, 2500);
   airServo.write(down ? SERVO_ANGLE_DOWN : SERVO_ANGLE_UP);
   delay(2500); // 2.5s pour terminer la rotation complète et vaincre la friction
   airServo.detach();
+  digitalWrite(PIN_POWER_SERVO, HIGH); // Coupe l'alimentation 5V Boost (0.0 µA en veille !)
   bird_is_down = down;
 }
 
 // ── Alerte visuelle batterie faible ──────────────────────────────────────────
 void alertLowBatteryVisual() {
   Serial.println("[BATTERIE] 🪫 ALERTE : Batterie faible ! Mouvement d'avertissement...");
+  digitalWrite(PIN_POWER_SERVO, LOW);
+  delay(50);
   airServo.attach(PIN_SERVO);
   airServo.write(SERVO_ANGLE_MID);
   delay(500);
@@ -119,12 +126,18 @@ void alertLowBatteryVisual() {
   airServo.write(bird_is_down ? SERVO_ANGLE_DOWN : SERVO_ANGLE_UP);
   delay(1000);
   airServo.detach();
+  digitalWrite(PIN_POWER_SERVO, HIGH);
 }
 
-// ── Mesure et pourcentage batterie ───────────────────────────────────────────
+// ── Mesure et pourcentage batterie (Multi-échantillonnage 16x) ─────────────────
 float readBatteryVoltage() {
-  uint32_t mv = analogReadMilliVolts(PIN_ADC_BATTERY);
-  return (mv * 2.0f) / 1000.0f; // Facteur 2 du pont diviseur 100k/100k
+  uint32_t total_mv = 0;
+  for (int i = 0; i < 16; i++) {
+    total_mv += analogReadMilliVolts(PIN_ADC_BATTERY);
+    delay(2);
+  }
+  uint32_t avg_mv = total_mv / 16;
+  return (avg_mv * 2.0f) / 1000.0f; // Facteur 2 du pont diviseur 100k/100k
 }
 
 int getBatteryPercentage(float v) {
@@ -222,6 +235,8 @@ void checkAndHandleCalibration() {
 
         // Gazouillis de confirmation et battement de l'oiseau
         playBirdChirp();
+        digitalWrite(PIN_POWER_SERVO, LOW);
+        delay(50);
         airServo.attach(PIN_SERVO);
         for (int i = 0; i < 2; i++) {
           airServo.write(180); delay(250);
@@ -229,6 +244,7 @@ void checkAndHandleCalibration() {
         }
         airServo.write(180); delay(300);
         airServo.detach();
+        digitalWrite(PIN_POWER_SERVO, HIGH);
       } else {
         Serial.println("[CALIBRATION] ❌ Échec de la calibration FRC.");
       }
@@ -238,7 +254,11 @@ void checkAndHandleCalibration() {
 
 // ── Mise en veille profonde ──────────────────────────────────────────────────
 void enterDeepSleep(uint64_t seconds) {
+  scd4x.powerDown(); // Place le capteur SCD41 en mode Low-Power Sleep (18 µA)
   Wire.end();
+  digitalWrite(PIN_POWER_SERVO, HIGH);
+  gpio_hold_en((gpio_num_t)PIN_POWER_SERVO);
+  gpio_deep_sleep_hold_en();
   esp_sleep_enable_timer_wakeup(seconds * 1000000ULL);
   Serial.printf("[SLEEP] Deep-Sleep pendant %llu s (< 10 µA)...\n\n", seconds);
   Serial.flush();
@@ -249,12 +269,16 @@ void setup() {
   Serial.begin(115200);
   delay(30);
 
+  pinMode(PIN_POWER_SERVO, OUTPUT);
+  digitalWrite(PIN_POWER_SERVO, HIGH); // Éteint par défaut (0.0 µA en veille)
+
   Serial.println("==========================================");
   Serial.println("🐦 Birdie DIY — BTHome V2 (BLE + Buzzer)");
   Serial.println("==========================================");
 
   Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL);
   scd4x.begin(Wire);
+  scd4x.wakeUp(); // Réveille le capteur SCD41 de la veille profonde
 
   // 1. Test calibration FRC
   checkAndHandleCalibration();
