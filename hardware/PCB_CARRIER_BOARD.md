@@ -104,6 +104,11 @@ Le TP4056 coupe automatiquement la charge dès que la batterie atteint exactemen
 > [!TIP]
 > **Total des achats pour fabriquer 5 cartes mères complètes : ~12 € à 15 € TTC livré !**
 
+> [!WARNING]
+> **Point de vigilance — Modules Boost 5V (ex. TPS61023) :**
+> 1. Vérifiez toujours la sérigraphie de votre module avant soudure par rapport aux 4 pastilles du PCB (**`VIN` / `GND` / `5V` / `GND`**).
+> 2. Si vous utilisez un régulateur **TPS61023** sans résistance de pull-up interne sur la broche **`EN`** (*Enable*), **ne laissez jamais `EN` flottante** : reliez-la impérativement à **`VIN`**. Une broche `EN` flottante provoque une surchauffe rapide et écroule la sortie (~0.24 V) ainsi que la tension batterie.
+
 ---
 
 ## 🔌 4. Tableau de Raccordement & Couleurs des Câbles

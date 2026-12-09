@@ -33,7 +33,6 @@
 
 #include <Wire.h>
 #include <SensirionI2CScd4x.h>
-#include <ESP32Servo.h>
 #include "Zigbee.h"
 
 // ── Configuration du mode d'alimentation ─────────────────────────────────────
@@ -96,7 +95,13 @@ RTC_DATA_ATTR float last_valid_battery_volts = 0.0f;
 RTC_DATA_ATTR bool rtc_clock_initialized = false;
 
 SensirionI2CScd4x scd4x;
-Servo airServo;
+
+// Contrôle natif du servomoteur sans bibliothèque externe (ESP32 Core 3.x - LEDC)
+void moveServoNative(int angleDeg) {
+  uint32_t us = map(angleDeg, 0, 180, 500, 2500);
+  uint32_t duty = (us * 16383) / 20000;
+  ledcWrite(PIN_SERVO, duty);
+}
 
 // Instanciation des capteurs Zigbee
 ZigbeeCarbonDioxideSensor zbCO2Sensor = ZigbeeCarbonDioxideSensor(ED_CO2_ENDPOINT);
@@ -106,18 +111,18 @@ ZigbeeTempSensor zbTempSensor = ZigbeeTempSensor(ED_TEMP_ENDPOINT);
 void moveBird(bool down) {
   if (bird_is_down == down && !is_first_boot) return;
 
+  int targetAngle = down ? SERVO_ANGLE_DOWN : SERVO_ANGLE_UP;
   Serial.printf("[SERVO] 🔄 Actionnement servomoteur -> %s (Angle cible: %d°)\n",
                 down ? "BAS (Aérer !)" : "HAUT (Air sain)",
-                down ? SERVO_ANGLE_DOWN : SERVO_ANGLE_UP);
+                targetAngle);
 
   digitalWrite(PIN_POWER_SERVO, LOW); // Allume l'alimentation 5V Boost (P-MOSFET passant)
   delay(50); // Temps de stabilisation du 5V Boost
 
-  // Élargissement de la plage d'impulsion (500 à 2500 µs) pour aller chercher les 20° supplémentaires
-  airServo.attach(PIN_SERVO, 500, 2500);
-  airServo.write(down ? SERVO_ANGLE_DOWN : SERVO_ANGLE_UP);
+  ledcAttach(PIN_SERVO, 50, 14);
+  moveServoNative(targetAngle);
   delay(2500); // 2.5 secondes complètes pour vaincre la friction et aller au bout
-  airServo.detach(); // Coupe le PWM
+  ledcDetach(PIN_SERVO); // Coupe le PWM
   digitalWrite(PIN_POWER_SERVO, HIGH); // Coupe l'alimentation 5V Boost (0.0 µA en veille !)
   bird_is_down = down;
 }
@@ -127,21 +132,21 @@ void testServoSwing() {
   Serial.println("\n[SERVO TEST] 🧪 Test de calibration de course complète...");
   digitalWrite(PIN_POWER_SERVO, LOW); // Allume l'alimentation 5V Boost
   delay(50);
-  airServo.attach(PIN_SERVO, 500, 2500);
+  ledcAttach(PIN_SERVO, 50, 14);
 
   Serial.printf("[SERVO TEST] 1. Vers position HAUT (%d°)...\n", SERVO_ANGLE_UP);
-  airServo.write(SERVO_ANGLE_UP);
+  moveServoNative(SERVO_ANGLE_UP);
   delay(2000);
 
   Serial.printf("[SERVO TEST] 2. Vers position BAS (%d°)...\n", SERVO_ANGLE_DOWN);
-  airServo.write(SERVO_ANGLE_DOWN);
+  moveServoNative(SERVO_ANGLE_DOWN);
   delay(2500);
 
   Serial.printf("[SERVO TEST] 3. Retour position HAUT (%d°)...\n", SERVO_ANGLE_UP);
-  airServo.write(SERVO_ANGLE_UP);
+  moveServoNative(SERVO_ANGLE_UP);
   delay(2500);
 
-  airServo.detach();
+  ledcDetach(PIN_SERVO);
   digitalWrite(PIN_POWER_SERVO, HIGH); // Coupe l'alimentation 5V Boost (0.0 µA !)
   bird_is_down = false;
   Serial.println("[SERVO TEST] ✅ Test terminé avec succès ! Oiseau prêt en HAUT.\n");
@@ -518,7 +523,6 @@ void setup() {
   Wire.end();
   digitalWrite(PIN_POWER_SERVO, HIGH);
   gpio_hold_en((gpio_num_t)PIN_POWER_SERVO);
-  gpio_deep_sleep_hold_en();
   esp_sleep_enable_timer_wakeup((uint64_t)next_sleep_sec * 1000000ULL);
   esp_deep_sleep_start();
 #endif

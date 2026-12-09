@@ -44,7 +44,7 @@ Inspiré du canari des mineurs : autrefois, les mineurs emmenaient un canari dan
 | Chargeur batterie | TP4056 avec protection (DW01A) | Charge LiPo via USB-C / micro-USB |
 | Boost converter | MT3608 | Monte la tension 3.7 V → 5 V pour le servo |
 | Batterie | Cellule Li-ion 18650 ou LiPo 1S 3.7 V (ex: 3800 mAh) | Alimentation autonome longue durée |
-| Plaque de prototypage (PCB) | Plaque perforée à pastilles (Perfboard 2.54 mm) découpée ~30×70 mm | Support central sur lequel sont soudés les composants (XIAO, MT3608, pont diviseur) et qui se glisse dans les glissières du boîtier |
+| Plaque de prototypage / PCB | Plaque perforée 2.54 mm (~30×70 mm) **ou** [PCB Carrier Board sur-mesure (71×30 mm)](./hardware/PCB_CARRIER_BOARD.md) | Support central accueillant les composants (XIAO, boost 5V, pont diviseur) et glissant dans les rainures du boîtier |
 | R1 | 100 kΩ (1/4 W) | Pont diviseur batterie (bras haut) |
 | R2 | 100 kΩ (1/4 W) | Pont diviseur batterie (bras bas) |
 | Buzzer (optionnel) | Buzzer piézoélectrique passif (3V/5V) | Gazouillis sonore mélodieux lors de l'alerte CO2 |
@@ -120,8 +120,9 @@ Si vous souhaitez laisser votre Birdie branché en permanence sur un chargeur de
 | **I2C SDA** | **D4** | GPIO22 | SCD41 SDA | Communication données I2C |
 | **I2C SCL** | **D5** | GPIO23 | SCD41 SCL | Horloge I2C |
 | **Servo PWM** | **D2** | GPIO2 | SG90 fil orange / jaune | Signal de commande du servomoteur |
+| **MOSFET 5V (optionnel)** | **D1** | GPIO1 | Grille P-MOSFET (AO3401A) | Coupure 5V du boost/servo en veille ([PCB Carrier Board](./hardware/PCB_CARRIER_BOARD.md)) |
 | **Buzzer (+)** | **D3** | GPIO21 | Fil `+` du buzzer piézoélectrique passif | Optionnel. Fil `-` au GND commun |
-| **Bouton BOOT** | **BOOT** | GPIO9 | Bouton intégré sur la carte | Appui 5s = Calibration FRC / Appairage |
+| **Bouton BOOT** | **BOOT** | GPIO9 | Bouton intégré sur la carte | Appui 5s = Calibration FRC (Standalone v2 / BTHome) · Appui 3s = Reset & ré-appairage (Zigbee) |
 | **ADC Batterie** | **A0 / D0** | GPIO0 | Point milieu du pont R1 / R2 | Mesure de tension (0 à 2.1 V) |
 | **Alimentation 5V** | **5V** | — | MT3608 `OUT+` (5.0 V) | Entrée d'alimentation du XIAO |
 | **Capteur 3.3V** | **3V3** | — | SCD41 `VCC` | Sortie 3.3 V régulée fournie par le XIAO |
@@ -330,7 +331,7 @@ Le compromis parfait : vos données remontent en temps réel dans Home Assistant
 * **[`arduino/.../birdie_zigbee.ino`](./arduino/birdie_zigbee/birdie_zigbee.ino) (Zigbee 3.0 Natif)** :
   * Rejoint directement votre réseau Zigbee existant (compatible Zigbee2MQTT et ZHA).
   * 🌙 **Mode Nuit intégré (22h–7h)** : 1 seule mesure par heure la nuit et servomoteur silencieux.
-  * Appairage via appui court sur le bouton BOOT (GPIO9).
+  * Appairage automatique au premier démarrage (maintien 3s du bouton BOOT / GPIO9 pour réinitialiser et ré-appairer).
   * **Autonomie (sur 2600 mAh)** : **~9–11 jours** (standard) / **~10–14 mois** (avec coupure MOSFET 5V).
 
 ---
@@ -399,12 +400,13 @@ Si vous utilisez déjà **Visual Studio Code**, aucun compilateur externe n'est 
 3. Dans `Outils > Type de carte > Gestionnaire de cartes`, installez le package **esp32** par *Espressif Systems* (**v3.0.0 ou ultérieure** obligatoire pour l'ESP32-C6 et le Zigbee natif).
 4. Installez les deux bibliothèques requises via `Outils > Gérer les bibliothèques` :
    - **Sensirion I2C SCD4x** par *Sensirion*
-   - **ESP32Servo** par *Kevin Harrington*
+   - **ESP32Servo** par *Kevin Harrington* *(requis pour BTHome / Standalone ; `birdie_zigbee` et `birdie_hardware_test` utilisent le PWM LEDC natif ESP32 Core 3.x)*
 5. Ouvrez le fichier correspondant à votre usage :
    - `arduino/birdie_bthome/birdie_bthome.ino` *(⭐ Recommandé connecté BLE : Auto-découverte HA)*
    - `arduino/birdie_zigbee/birdie_zigbee.ino` *(Pour réseau domotique Zigbee 3.0 / Zigbee2MQTT / ZHA)*
    - `arduino/birdie_standalone_v2/birdie_standalone_v2.ino` *(⭐ Recommandé hors-ligne : 10 min, alerte batterie, FRC, buzzer)*
    - `arduino/birdie_standalone/birdie_standalone.ino` *(Logique v1 directe)*
+   - `arduino/birdie_hardware_test/birdie_hardware_test.ino` *(Banc d'essai matériel sans Deep-Sleep pour valider le PCB)*
 6. Si vous flashez la version **Zigbee**, sélectionnez impérativement dans le menu `Outils` :
    - **Zigbee Mode** : `Zigbee ED (End Device)`
    - **Partition Scheme** : `Zigbee 4MB with spiffs`
@@ -661,6 +663,26 @@ L'intégration mécanique et électronique tire pleinement parti du boîtier cyl
 
 ***
 
+## 🔌 PCB Sur-Mesure (Carrier Board 71×30 mm) & Retour Terrain
+
+Un **PCB double face sur-mesure (71 × 30 mm)** remplaçant les câbles volants et intégrant la coupure matérielle P-MOSFET (AO3401A sur `GPIO1`) est disponible dans [`hardware/PCB_CARRIER_BOARD.md`](./hardware/PCB_CARRIER_BOARD.md). Le dossier [`hardware/`](./hardware/) inclut les fichiers Gerber prêts pour JLCPCB ([`gerber_birdie_carrier_71x30.zip`](./hardware/gerber_birdie_carrier_71x30.zip)), le fichier KiCad, la BOM/CPL ainsi que le firmware de validation [`arduino/birdie_hardware_test/birdie_hardware_test.ino`](./arduino/birdie_hardware_test/birdie_hardware_test.ino).
+
+### 🧪 Retour terrain (prototype en cours de finalisation)
+
+* **✅ Ce qui fonctionne bien en conditions réelles :**
+  * Insertion mécanique du PCB 71 × 30 mm dans les glissières du boîtier 3D
+  * Capteur CO2 **Sensirion SCD41** sur bus I2C (`D4/D5`, adresse `0x62`)
+  * **Servomoteur SG90** (`D2/GPIO2`, désormais piloté via PWM LEDC natif ESP32 Core 3.x)
+  * **Buzzer passif** (`D3/GPIO21`)
+  * Appairage et fonctionnement **Zigbee 3.0** (`birdie_zigbee.ino`)
+  * Mesure de tension batterie **ADC** (`A0/GPIO0`, pont 100 kΩ / 100 kΩ)
+* **⚠️ Ce qui reste à finaliser / Point de vigilance (Boost 5V) :**
+  * Le montage final sur batterie n'a pas encore pu être terminé suite à un souci sur le mini-module élévateur 5V **TPS61023** utilisé lors du test (surchauffe, sortie écroulée à ~0.24 V et chute de tension batterie lorsque la broche **`EN`** reste flottante ou si le brochage diffère de l'empreinte du PCB).
+  * **Conseil :** vérifiez systématiquement la sérigraphie de votre module boost avant soudure par rapport à l'empreinte du PCB (`VIN / G / 5V / G`), et **reliez impérativement `EN` à `VIN`** sur tout module TPS61023 dépourvu de résistance de pull-up interne (ne jamais laisser `EN` flottante).
+  * En attendant la fin du montage sur batterie, les autonomies indiquées dans la section précédente restent des **estimations théoriques calculées**.
+
+***
+
 ## 📁 Structure du dépôt
 
 ```
@@ -669,19 +691,27 @@ birdie-diy/
 ├── README.en.md                         ← Version anglaise de ce document
 ├── platformio.ini                       ← Configuration de compilation VS Code / PlatformIO
 ├── esphome/
-
 │   ├── v1.yaml                          ← Firmware v1 officiel (Wi-Fi + Home Assistant, cycle dynamique + batterie)
 │   ├── v2.yaml                          ← Firmware v2 (Wi-Fi + Home Assistant, règle 10 min consécutives + batterie)
 │   └── standalone.yaml                  ← Firmware ESPHome 100% hors-ligne (sans Wi-Fi ni BLE)
 ├── arduino/
 │   ├── birdie_bthome/
-│   │   └── birdie_bthome.ino            ← Firmware BLE BTHome V2 (Auto-découverte HA + buzzer, 12-18 mois) 📡
+│   │   └── birdie_bthome.ino            ← Firmware BLE BTHome V2 (Auto-découverte HA + buzzer, ~10–14 mois avec MOSFET) 📡
 │   ├── birdie_standalone_v2/
-│   │   └── birdie_standalone_v2.ino     ← Firmware Arduino C++ autonome (v2 + alerte batterie + FRC + buzzer, 8-18 mois) ⭐
+│   │   └── birdie_standalone_v2.ino     ← Firmware Arduino C++ autonome (v2 + alerte batterie + FRC + buzzer, ~12–16 mois avec MOSFET) ⭐
 │   ├── birdie_zigbee/
-│   │   └── birdie_zigbee.ino            ← Firmware Zigbee 3.0 Natif ESP32-C6 (ZHA / Zigbee2MQTT, 14-20 mois) 📻
-│   └── birdie_standalone/
-│       └── birdie_standalone.ino        ← Firmware Arduino C++ autonome (cycle v1 + monitoring batterie, 18-24 mois)
+│   │   └── birdie_zigbee.ino            ← Firmware Zigbee 3.0 Natif ESP32-C6 (ZHA / Zigbee2MQTT, ~10–14 mois avec MOSFET) 📻
+│   ├── birdie_standalone/
+│   │   └── birdie_standalone.ino        ← Firmware Arduino C++ autonome (cycle v1 + monitoring batterie, ~18 mois avec MOSFET)
+│   └── birdie_hardware_test/
+│       └── birdie_hardware_test.ino     ← Banc d'essai matériel sans Deep-Sleep (validation I2C, ADC, MOSFET, servo, buzzer) 🧪
+├── hardware/
+│   ├── PCB_CARRIER_BOARD.md             ← Guide fabrication, soudure et brochage du PCB 71×30 mm
+│   ├── birdie_carrier_71x30.kicad_pcb   ← Fichier PCB KiCad 8
+│   ├── gerber_birdie_carrier_71x30.zip  ← Archive Gerber prête pour JLCPCB
+│   ├── make_perfect_gerber.py           ← Script générateur des fichiers Gerber & Excellon
+│   ├── bom_birdie_carrier.csv           ← Nomenclature (BOM)
+│   └── cpl_birdie_carrier.csv           ← Placement composants (CPL)
 ├── homeassistant/
 │   └── templates.yaml                   ← Template sensors HA (CO2, Temp, Humidité, Tension & % Batterie)
 ├── docker/
@@ -720,7 +750,7 @@ birdie-diy/
 | **Alimentation** | 3x piles AAA ou secteur | Batterie LiPo rechargeable USB-C ou USB permanent |
 | **Design boîtier** | Plastique recyclé danois | Fichiers 3D imprimables + OpenSCAD modifiable + 3MF multi-plateaux |
 | **Personnalisation** | Aucune | Firmware 100% open source et modifiable |
-| **Autonomie sur batterie** | ~6 mois (piles AAA) | **Jusqu'à 18–24 mois** en autonome ou 12–18 mois en BLE/Zigbee 🏆 |
+| **Autonomie sur batterie** | ~6 mois (piles AAA) | **~1–2 semaines** (montage standard) ou **~10–18 mois** avec coupure MOSFET 5V (estimations) 🏆 |
 
 La principale force de cette version DIY réside dans sa **flexibilité totale** : vous pouvez l'utiliser aussi bien en objet nomade totalement déconnecté sans onde (idéal pour les écoles ou chambres), qu'en balise ultra-basse consommation connectée à Home Assistant en Bluetooth/Zigbee, ou encore en Wi-Fi classique.
 
@@ -735,10 +765,10 @@ Voici les pistes d'optimisation matérielle envisagées pour les prochaines évo
 * **Solution** : Ajouter une petite photorésistance LDR (référence **GL5516** ou **GL5528**, ~0.10 €) associée à une résistance de **10 kΩ** sur la broche analogique libre `GPIO1 (A1)`.
 * **Bénéfice** : Bloque automatiquement les mouvements mécaniques du servo dans l'obscurité pour un silence total la nuit et allonge le Deep-Sleep pour maximiser l'autonomie.
 
-### 2. ⚡ Coupure matérielle complète du Boost 5V MT3608 (MOSFET Canal P)
-* **Constat** : Le convertisseur élévateur MT3608 présente un courant de fuite à vide de 0.2 à 0.5 mA permanent même quand le servo est immobile.
-* **Solution** : Intercaler un transistor MOSFET canal P (ex: **AO3401A** ou **IRLML6402**) ou un mini module *Load Switch* piloté par un GPIO pour couper le 5V en dehors des 2 secondes de rotation.
-* **Bénéfice** : Consommation en veille réduite à 0.0 µA sur la ligne moteur, repoussant l'autonomie à **plus de 2 à 3 ans** sur batterie.
+### 2. ⚡ Coupure matérielle complète du Boost 5V (MOSFET Canal P)
+* **Constat** : Le convertisseur élévateur 5V présente un courant de fuite à vide (0.2 à 0.5 mA) et le servo SG90 consomme ~5 à 8 mA même immobile.
+* **Solution** : Intercaler un transistor MOSFET canal P (ex: **AO3401A** ou **IRLML6402**) piloté par `GPIO1` pour couper le 5V en dehors des 2 secondes de rotation — **désormais implémenté sur le [PCB Carrier Board](./hardware/PCB_CARRIER_BOARD.md)** (validation finale du boost 5V en cours).
+* **Bénéfice** : Consommation en veille réduite à 0.0 µA sur la ligne moteur, portant l'autonomie estimée à **~10 à 18 mois sur batterie 18650** (2600 mAh).
 
 ### 3. 🪛 Boîtier 3D clipsable sans visserie (Fermeture Snap-fit)
 * **Constat** : Tout le monde ne dispose pas d'un fer à souder pour insérer les inserts filetés en laiton M3.

@@ -44,7 +44,7 @@ Inspired by the miners' canary: miners used to take a canary down the mines to d
 | Battery charger | TP4056 with protection (DW01A) | LiPo charging via USB-C / micro-USB |
 | Boost converter | MT3608 | Steps 3.7 V up to 5 V for the servo |
 | Battery | 18650 Li-ion cell or 1S 3.7 V LiPo (e.g. 3800 mAh) | Long-lasting standalone power |
-| Prototyping board (PCB) | Perfboard with pads (2.54 mm pitch), cut to ~30×70 mm | Central board that the components are soldered onto (XIAO, MT3608, voltage divider) and that slides into the enclosure's rails |
+| Prototyping board (PCB) | 2.54 mm perfboard (~30×70 mm) **or** [custom PCB Carrier Board (71×30 mm)](./hardware/PCB_CARRIER_BOARD.md) | Central board holding the components (XIAO, 5V boost, voltage divider) that slides into the enclosure's rails |
 | R1 | 100 kΩ (1/4 W) | Battery voltage divider (upper leg) |
 | R2 | 100 kΩ (1/4 W) | Battery voltage divider (lower leg) |
 | Buzzer (optional) | Passive piezo buzzer (3V/5V) | Melodic chirping sound on CO2 alert |
@@ -120,8 +120,9 @@ If you want to leave your Birdie permanently plugged into a phone charger:
 | **I2C SDA** | **D4** | GPIO22 | SCD41 SDA | I2C data communication |
 | **I2C SCL** | **D5** | GPIO23 | SCD41 SCL | I2C clock |
 | **Servo PWM** | **D2** | GPIO2 | SG90 orange / yellow wire | Servo control signal |
+| **5V MOSFET (optional)** | **D1** | GPIO1 | P-MOSFET gate (AO3401A) | Cuts 5V boost/servo power in sleep ([PCB Carrier Board](./hardware/PCB_CARRIER_BOARD.md)) |
 | **Buzzer (+)** | **D3** | GPIO21 | `+` wire of the passive piezo buzzer | Optional. `-` wire to common GND |
-| **BOOT button** | **BOOT** | GPIO9 | Button built into the board | 5 s press = FRC calibration / Pairing |
+| **BOOT button** | **BOOT** | GPIO9 | Button built into the board | 5 s press = FRC calibration (Standalone v2 / BTHome) · 3 s press = Factory reset & re-pairing (Zigbee) |
 | **Battery ADC** | **A0 / D0** | GPIO0 | Midpoint of the R1 / R2 divider | Voltage measurement (0 to 2.1 V) |
 | **5V power** | **5V** | — | MT3608 `OUT+` (5.0 V) | XIAO power input |
 | **3.3V sensor** | **3V3** | — | SCD41 `VCC` | Regulated 3.3 V output from the XIAO |
@@ -311,26 +312,27 @@ Ideal for a child's bedroom, a school, or portable use without a smartphone or r
   * **Battery management**: monitoring on GPIO0, visual alert via the servo (< 3.40 V) and safety cutoff (< 3.25 V).
   * **Sound buzzer on D3 (GPIO21)**: gentle bird chirping when switching to alert (can be disabled via `#define ENABLE_BUZZER`).
   * **400 ppm FRC calibration**: hold the BOOT button (GPIO9) for 5 s outdoors to recalibrate the SCD41.
-  * **Battery life**: **~8 to 9 months** (Strict 1 min mode) or **~16 to 18 months** (Smart Eco mode).
-* **[`arduino/.../birdie_standalone.ino`](./arduino/birdie_standalone/birdie_standalone.ino)**: direct official v1 cycle (10 min healthy, 2 min alert, 2h cooldown). Battery life: **~18 to 24 months** 🏆.
-* **[`esphome/standalone.yaml`](./esphome/standalone.yaml)**: v1 version compiled via ESPHome with radios disabled. Battery life: **~11 to 12 months**.
+  * **Battery life (on 2600 mAh)**: **~10–12 days** (Standard setup without MOSFET) or **~12–16 months** (Optimized setup with 5V MOSFET cutoff).
+* **[`arduino/.../birdie_standalone.ino`](./arduino/birdie_standalone/birdie_standalone.ino)**: direct official v1 cycle (10 min healthy, 2 min alert, 2h cooldown). Battery life: **~10–12 days** (standard) / **~18 months** (with MOSFET) 🏆.
+* **[`esphome/standalone.yaml`](./esphome/standalone.yaml)**: v1 version compiled via ESPHome with radios disabled. Battery life: **~8–10 days** (standard) / **~10–12 months** (with MOSFET).
 
 ---
 
-### 🔵 Family 2: Connected Low Power (Home Assistant — 1 to 2 years of battery life)
+### 🔵 Family 2: Connected Low Power (Home Assistant — Zigbee / BLE)
 
-The perfect compromise: your data reaches Home Assistant in real time without draining the battery!
+The perfect compromise: your data reaches Home Assistant in real time with the lowest possible radio power consumption!
 
 * **⭐ [`arduino/.../birdie_bthome.ino`](./arduino/birdie_bthome/birdie_bthome.ino) (New - The simplest for Home Assistant)**:
   * **BLE BTHome V2 broadcast**: sends a passive Bluetooth advertising packet in just **250 ms** on each wake-up.
   * **Native auto-discovery**: instantly recognized by Home Assistant (via native Bluetooth or an ESP32 Bluetooth Proxy) without typing a single line of code!
   * **Exposed data**: CO2 (ppm), Temperature (°C), Humidity (%), Battery (%) and Voltage (V).
   * **Buzzer chirping (D3 / GPIO21)**, visual battery alert and FRC calibration included.
-  * **Record battery life**: **12 to 18 months on battery**!
+  * **Battery life (on 2600 mAh)**: **~9–11 days** (standard) / **~10–14 months** (with 5V MOSFET cutoff).
 * **[`arduino/.../birdie_zigbee.ino`](./arduino/birdie_zigbee/birdie_zigbee.ino) (Native Zigbee 3.0)**:
   * Joins your existing Zigbee network directly (compatible with Zigbee2MQTT and ZHA).
-  * Pairing via a short press of the BOOT button (GPIO9).
-  * **Record battery life**: **14 to 20 months on battery**!
+  * 🌙 **Built-in Night Mode (10 pm–7 am)**: only 1 measurement per hour at night and silent servo.
+  * Auto-pairs on first boot (hold the BOOT button / GPIO9 for 3 s to factory reset and re-pair).
+  * **Battery life (on 2600 mAh)**: **~9–11 days** (standard) / **~10–14 months** (with 5V MOSFET cutoff).
 
 ---
 
@@ -340,7 +342,7 @@ For those who want to use their home router's Wi-Fi without a Bluetooth Proxy an
 
 * **⭐ [`esphome/v1.yaml`](./esphome/v1.yaml) (Recommended on battery with Wi-Fi)**:
   * Dynamic cycle with **extended night sleep (10 pm–7 am)** until morning if the air is healthy.
-  * Built-in LiPo battery monitoring and 2h cooldown. Battery life: **~3.5 to 4 months**.
+  * Built-in LiPo battery monitoring and 2h cooldown. Battery life: **~5–7 days** (standard) / **~3–4 months** (with MOSFET).
 * **[`esphome/v2.yaml`](./esphome/v2.yaml) (Recommended on permanent USB-C mains power)**:
   * Wakes and measures every minute with the 10-consecutive-minutes rule.
   * Ideal when continuously plugged into a USB-C charger (no battery).
@@ -357,9 +359,14 @@ For those who want to use their home router's Wi-Fi without a Bluetooth Proxy an
 | **Drop rule** | Direct (> 1000 ppm) | **10 consecutive min** | Direct (> 1000 ppm) | Direct (> 1000 ppm) | **10 consecutive min** | **10 consecutive min** | **10 consecutive min** |
 | **Rise rule** | < 950 ppm | < 950 ppm | < 950 ppm | < 950 ppm | < 950 ppm | < 950 ppm | < 950 ppm |
 | **Battery alert** | HA sensor | HA sensor | No | Servo alert | **Servo alert** | **Servo alert + Sensor** | **Zigbee cluster** |
+| **Night Mode (10 pm–7 am)** | Yes (sleep till morning) | No | No | No | No | No | **Yes (1 measurement / h)** 🌙 |
 | **FRC calibration** | No | No | No | No | **Yes (BOOT button)** | **Yes (BOOT button)** | No |
 | **Chirping buzzer** | No | No | No | No | **Yes (D3 / GPIO21)** | **Yes (D3 / GPIO21)** | No |
-| **Battery life (3800 mAh)**| **~3.5 to 4 months** | **~10–12 days** *(mains)* | **~11 to 12 months** | **~18 to 24 months** 🏆 | **~16 to 18 months** (Eco) | **~12 to 18 months** 🌟 | **~14 to 20 months** 🌟 |
+| **Battery life Standard setup** *(1)* | **~5 to 7 d** | **~2 to 4 d** *(mains)* | **~8 to 10 d** | **~10 to 12 d** | **~10 to 12 d** | **~9 to 11 d** | **~9 to 11 d** |
+| **Battery life With 5V MOSFET** *(2)* | **~3 to 4 months** | **~10–12 d** *(mains)* | **~10 to 12 months** | **~18 months** 🏆 | **~12 to 16 months** | **~10 to 14 months** 🌟 | **~10 to 14 months** 🌟 |
+
+*(1) **Standard setup**: SG90 servo wired directly to the MT3608 boost's 5V output (passive servo standby draw ~10–12 mA 24/7).*  
+*(2) **Optimized setup**: P-channel MOSFET (or Load Switch) physically cutting 5V to both the servo and boost converter during Deep-Sleep.*
 
 
 
@@ -393,12 +400,13 @@ If you already use **Visual Studio Code**, no external compiler is required:
 3. In `Tools > Board > Boards Manager`, install the **esp32** package by *Espressif Systems* (**v3.0.0 or later** required for the ESP32-C6 and native Zigbee).
 4. Install the two required libraries via `Tools > Manage Libraries`:
    - **Sensirion I2C SCD4x** by *Sensirion*
-   - **ESP32Servo** by *Kevin Harrington*
+   - **ESP32Servo** by *Kevin Harrington* *(required for BTHome / Standalone; `birdie_zigbee` and `birdie_hardware_test` use native ESP32 Core 3.x LEDC PWM)*
 5. Open the file matching your use case:
    - `arduino/birdie_bthome/birdie_bthome.ino` *(⭐ Recommended connected BLE: HA auto-discovery)*
    - `arduino/birdie_zigbee/birdie_zigbee.ino` *(For a Zigbee 3.0 / Zigbee2MQTT / ZHA home automation network)*
    - `arduino/birdie_standalone_v2/birdie_standalone_v2.ino` *(⭐ Recommended offline: 10 min, battery alert, FRC, buzzer)*
    - `arduino/birdie_standalone/birdie_standalone.ino` *(Direct v1 logic)*
+   - `arduino/birdie_hardware_test/birdie_hardware_test.ino` *(Hardware test bench without Deep-Sleep for PCB validation)*
 6. If you are flashing the **Zigbee** version, you must select in the `Tools` menu:
    - **Zigbee Mode**: `Zigbee ED (End Device)`
    - **Partition Scheme**: `Zigbee 4MB with spiffs`
@@ -430,7 +438,8 @@ If you already use **Visual Studio Code**, no external compiler is required:
 1. In **Zigbee2MQTT** or **Home Assistant ZHA**, click **"Permit join"**.
 2. On first power-up, the Birdie runs a servo travel test, then automatically searches for the network and joins it.
 3. **Two power modes can be configured** at the top of the file:
-   - `PERMANENT_POWERED = false` (**Battery mode**): Runs in *Smart Eco Mode* (5 min sleep in healthy air, switches to 60 s as soon as $CO_2 > 1000$ ppm to count the actual 10 min, and 2 min when the bird is down). Battery life 8-10 months.
+   - `PERMANENT_POWERED = false` (**Battery mode**): Runs in *Smart Eco Mode* (5 min sleep in healthy air, switches to 60 s as soon as $CO_2 > 1000$ ppm to count the actual 10 min, and 5 min when the bird is down).
+   - 🌙 **Built-in Night Low-Power Mode (10 pm to 7 am)**: The internal RTC clock (automatically initialized at upload time) switches the Birdie to extended deep sleep of **1 hour per measurement** (3,600 s) with a silent servo at night.
    - `PERMANENT_POWERED = true` (**USB mains mode**): Zigbee stays connected 24/7 with no sleep, measuring and updating smoothly every 30 seconds.
 4. **Factory reset / New pairing**: If you change networks or coordinators, hold the physical **BOOT (GPIO9)** button for **3 seconds**. The device erases its old Zigbee credentials and immediately starts a clean search.
 
@@ -556,22 +565,33 @@ networks:
 
 ***
 
-## ⏱️ Battery life estimates for each firmware
+## ⏱️ Realistic battery life estimates for each firmware
 
-Battery life depends directly on whether Wi-Fi is used and on the wake-up frequency. Here are detailed estimates for a **3,800 mAh 1S 3.7 V LiPo battery**:
+Actual battery life on a Birdie DIY depends on two key factors:
+1. **The SG90 servo hardware wiring (Standard vs Optimized with MOSFET)**:
+   * **Standard setup (Without MOSFET)**: The SG90 servo's red wire (5V) is connected directly to the MT3608 boost converter output. Even with PWM stopped (`detach()`), the servo's internal electronics draw **5 to 8 mA** at 5V. Accounting for the 3.7V $\rightarrow$ 5V boost efficiency, that pulls **10 to 13 mA continuously 24/7 from the LiPo battery** (~250 to 300 mAh/day). Battery life therefore caps at **1 to 2 weeks**, regardless of firmware!
+   * **Optimized setup (With 5V MOSFET cutoff)**: A small P-channel MOSFET (e.g. AO3401A or IRLML6402) or *Load Switch* module cuts 5V to the servo and boost converter during sleep. Quiescent current drops to **< 40 µA** (ESP32 in deep-sleep + SCD41 in `powerDown()`). Battery life jumps to **several months or over a year**!
+2. **Presence or absence of radio transmissions (Wi-Fi vs Zigbee/BLE vs Offline)**.
 
-### Battery life summary table
+---
 
-| Firmware | Network | Wake-up frequency | Active time | Average active current | Consumption / day | **Estimated battery life** |
-|---|---|---|---|---|---|---|
-| **`esphome/v2.yaml`** | Wi-Fi + HA | **Fixed 1 minute** | ~18 s | ~75 mA | ~340 mAh / day | **~10 to 12 days** *(~2–4 days without night mode)* |
-| **`esphome/v1.yaml`** | Wi-Fi + HA | **10 min** *(alert 2 min, rest 2h, night 9h)* | ~15–18 s | ~70 mA | ~31 mAh / day | **~3.5 to 4 months** *(~1–2 months with frequent alerts)* |
-| **`esphome/standalone.yaml`** | None (0 RF) | **10 min** *(alert 2 min, rest 2h)* | ~6–7 s | ~25 mA | ~11 mAh / day | **~11 to 12 months** |
-| **`arduino/.../birdie_standalone_v2.ino` (Strict)** ⚡ | None (0 RF) | **Fixed 1 minute** | ~5.2 s | ~5 mA *(Light-Sleep)* | ~14.4 mAh / day | **~8 to 9 months** |
-| **`arduino/.../birdie_standalone_v2.ino` (Smart Eco)** 🌟 | None (0 RF) | **5 min healthy air / 1 min alert** | ~5.2 s | ~5 mA *(Light-Sleep)* | ~6.7 mAh / day | **~16 to 18 months** |
-| **`arduino/.../birdie_standalone.ino` (v1)** 🏆 | None (0 RF) | **10 min** *(alert 2 min, rest 2h)* | ~5.2 s | ~5 mA *(Light-Sleep)* | ~5.3 mAh / day | **~18 to 24 months** |
-| **`arduino/.../birdie_bthome.ino` (BTHome V2)** 📡 | Bluetooth LE (HA) | **250 ms broadcast / 5 min** | ~5.3 s | ~6 mA *(BLE Advert)* | ~7.2 mAh / day | **~12 to 18 months** 🌟 |
-| **`arduino/.../birdie_zigbee.ino` (Zigbee 3.0)** 📻 | Zigbee (ZHA/Z2M) | **Report every 5 min** | ~5.5 s | ~12 mA *(Zigbee TX)* | ~8.0 mAh / day | **~14 to 20 months** 🌟 |
+### 📊 Realistic battery life comparison table
+
+Here are the calculated estimates for the 3 most commonly used battery sizes:
+* **Compact LiPo (1,200 mAh)**: flat cell under the base
+* **Standard 18650 cell (2,600 mAh)**: classic cylindrical format
+* **High-capacity 18650 cell (3,500 mAh)**: branded cells (Panasonic NCR18650B, LG, Samsung)
+
+| Firmware | Wake-up frequency | Active draw | **Standard setup** *(Without MOSFET)*<br>🔋 1200 mAh / 2600 mAh / 3500 mAh | **Optimized setup** *(With 5V MOSFET)*<br>🔋 1200 mAh / 2600 mAh / 3500 mAh |
+|---|---|---|---|---|
+| **`esphome/v2.yaml`** | **Fixed 1 minute** (Wi-Fi) | ~18 s @ 75 mA (~340 mAh/d) | **~2 to 3 d** / **~5 to 7 d** / **~8 to 10 d** | **~3 d** / **~7 d** / **~10 d** *(USB recommended)* |
+| **`esphome/v1.yaml`** | 10 min day / night HA | ~16 s @ 70 mA (~31 mAh/d) | **~4 d** / **~8 to 9 d** / **~11 to 13 d** | **~1.2 mo** / **~2.5 to 3 mo** / **~3.5 to 4 mo** |
+| **`esphome/standalone.yaml`** | Fixed 10 min (0 RF) | ~6.5 s @ 25 mA (~11 mAh/d) | **~4.5 d** / **~9 to 10 d** / **~13 d** | **~3 mo** / **~7 to 8 mo** / **~10 to 11 mo** |
+| **`birdie_standalone_v2.ino` (Strict)** ⚡ | Fixed 1 min (0 RF) | ~5.2 s @ 5 mA (~14.4 mAh/d) | **~4 d** / **~9 d** / **~12 d** | **~2.5 mo** / **~5.5 mo** / **~7 to 8 mo** |
+| **`birdie_standalone_v2.ino` (Smart Eco)** 🌟 | 5 min day / 1 min alert | ~5.2 s @ 5 mA (~6.7 mAh/d) | **~4.5 d** / **~9 to 10 d** / **~13 d** | **~5 mo** / **~11 to 12 mo** / **~15 to 16 mo** |
+| **`birdie_standalone.ino` (v1)** 🏆 | 10 min (0 RF, 2h rest) | ~5.2 s @ 5 mA (~5.3 mAh/d) | **~5 d** / **~10 to 11 d** / **~14 d** | **~6 mo** / **~13 to 14 mo** / **~18 mo** 🏆 |
+| **`birdie_bthome.ino` (BTHome V2)** 📡 | 5 min (BLE 250 ms) | ~5.3 s @ 6 mA (~7.2 mAh/d) | **~4.5 d** / **~9 to 10 d** / **~13 d** | **~4.5 mo** / **~10 to 11 mo** / **~14 mo** 🌟 |
+| **`birdie_zigbee.ino` (Zigbee 3.0)** 📻 | 5 min day / **1h night (10pm–7am)** | ~5.5 s @ 12 mA (~7.5 mAh/d) | **~4.5 d** / **~9 to 10 d** / **~13 d** | **~4.5 mo** / **~10 to 11 mo** / **~14 mo** 🌟 |
 
 ---
 
@@ -600,23 +620,26 @@ The Sensirion SCD41 sensor can drift slightly during its first few months or aft
 
 ---
 
-### Detailed consumption analysis
+### 🔍 Detailed consumption analysis
 
-#### 1. Why does the connected v2 (`v2.yaml`) drain so quickly?
-* The ESP32 wakes up every 60 seconds. On each wake-up, it must start the Wi-Fi radio, get an IP via DHCP, sync over NTP and send its state to Home Assistant. This takes **18 seconds at ~75 mA**.
-* Active duty cycle: $18 / 60 = 30\%$ of the time awake!
-* Without night mode or with an average Wi-Fi signal, the battery runs out in just 2 to 4 days.
+#### 1. Why does the Standard setup cap at ~10–12 days?
+* The SG90 servo includes an internal control circuit continuously powered by the MT3608's 5.0 V rail.
+* Even when the PWM signal is stopped (`airServo.detach()`), the servo's idle draw is **~5 to 8 mA**.
+* With the MT3608 stepping 3.7 V up to 5.0 V at ~80% efficiency, this draws **~10 to 13 mA continuously from the LiPo battery**.
+* Over 24 hours: $11\text{ mA} \times 24\text{ h} = \mathbf{264\text{ mAh / day}}$ of continuous passive draw.
+* On a 2,600 mAh 18650 cell: $2600 / 264 \approx \mathbf{10\text{ days}}$.
 
-#### 2. Why does the connected v1 (`v1.yaml`) last several months?
-* In healthy air, a measurement only happens every 10 minutes.
-* At night (10 pm–7 am), if the air is good, the ESP stays in **continuous Deep-Sleep for 9 hours**.
-* Active duty cycle: less than $2\%$ over 24 hours. Daily consumption drops to just ~31 mAh/day.
+#### 2. How does the Optimized setup (MOSFET) exceed 1 year?
+* Adding a small P-channel MOSFET driven by a XIAO GPIO **completely cuts** 5V to the MT3608 and servo during deep sleep.
+* The Sensirion SCD41 sensor enters deep sleep (`scd4x.powerDown()`), drawing only **18 µA**.
+* The ESP32-C6 in Deep-Sleep draws only **~15 µA**.
+* Total standby draw: **~35 µA** ($\approx 0.8\text{ mAh / day}$).
+* Overall daily consumption drops to just **~8 mAh / day**!
+* On a 2,600 mAh 18650 cell: $2600 / 8 \approx \mathbf{325\text{ days (~11 months)}}$!
 
-#### 3. Why do the standalone Arduino versions (`.ino`) last up to 2 years?
-* **Zero radio waves (0 RF)**: the Wi-Fi and Bluetooth stage stays physically off (saves 60 mA).
-* **SCD41 Single-Shot mode**: the CO2 sensor is off between measurements and only turns on for 5 seconds.
-* **CPU Light-Sleep**: during the sensor's 5,000 ms measurement wait, the ESP32-C6 enters light sleep (CPU consumption reduced from 22 mA to ~1.5 mA).
-* **I2C bus shutdown & PWM detach**: the servo is detached (`airServo.detach()`) and the I2C bus is released (`Wire.end()`) before entering hardware Deep-Sleep (< 10 µA).
+#### 3. Impact of the new Zigbee Night Mode (10 pm – 7 am)
+* At night, windows are closed and $CO_2$ frequently exceeds 1,000 ppm. Without night mode, the device woke up every 2 to 5 minutes (up to 300 wake-ups per night!).
+* With **Night Mode (1 measurement / hour)**, nighttime wake-ups are reduced by 12× (only 9 wake-ups per night), and the servo stays completely silent.
 
 ---
 
@@ -667,6 +690,26 @@ The mechanical and electronic integration takes full advantage of the cylindrica
 
 ***
 
+## 🔌 Custom PCB (71×30 mm Carrier Board) & Field Feedback
+
+A **custom 2-layer PCB (71 × 30 mm)** that replaces loose wires and integrates the P-MOSFET hardware cutoff (AO3401A on `GPIO1`) is available in [`hardware/PCB_CARRIER_BOARD.md`](./hardware/PCB_CARRIER_BOARD.md). The [`hardware/`](./hardware/) directory includes JLCPCB-ready Gerbers ([`gerber_birdie_carrier_71x30.zip`](./hardware/gerber_birdie_carrier_71x30.zip)), the KiCad layout, BOM/CPL files, and the hardware validation firmware [`arduino/birdie_hardware_test/birdie_hardware_test.ino`](./arduino/birdie_hardware_test/birdie_hardware_test.ino).
+
+### 🧪 Field Feedback (prototype currently being finalized)
+
+* **✅ What works well in real-world testing:**
+  * Mechanical fit of the 71 × 30 mm PCB inside the 3D-printed enclosure rails
+  * **Sensirion SCD41** CO2 sensor over I2C (`D4/D5`, address `0x62`)
+  * **SG90 servo** (`D2/GPIO2`, now driven via native ESP32 Core 3.x LEDC PWM)
+  * **Passive buzzer** (`D3/GPIO21`)
+  * **Zigbee 3.0** pairing and operation (`birdie_zigbee.ino`)
+  * **ADC battery voltage** measurement (`A0/GPIO0`, 100 kΩ / 100 kΩ divider)
+* **⚠️ What still needs to be finalized / Watch out (5V Boost):**
+  * The final battery-powered assembly could not yet be completed due to an issue with the **TPS61023** 5V step-up module used during testing (overheating, output collapsing to ~0.24 V, and battery voltage drop when the **`EN`** pin is left floating or if the module pinout differs from the PCB footprint).
+  * **Tip:** always check your boost module's silkscreen pinout against the PCB footprint (`VIN / G / 5V / G`) before soldering, and **tie `EN` to `VIN`** on any TPS61023 breakout lacking an internal pull-up resistor (never leave `EN` floating).
+  * Until the final battery assembly is completed, the battery runtimes listed in the previous section remain **calculated theoretical estimates**.
+
+***
+
 ## 📁 Repository structure
 
 ```
@@ -675,19 +718,27 @@ birdie-diy/
 ├── README.en.md                         ← This document (English)
 ├── platformio.ini                       ← VS Code / PlatformIO build configuration
 ├── esphome/
-
 │   ├── v1.yaml                          ← Official v1 firmware (Wi-Fi + Home Assistant, dynamic cycle + battery)
 │   ├── v2.yaml                          ← v2 firmware (Wi-Fi + Home Assistant, 10-consecutive-minutes rule + battery)
 │   └── standalone.yaml                  ← 100% offline ESPHome firmware (no Wi-Fi or BLE)
 ├── arduino/
 │   ├── birdie_bthome/
-│   │   └── birdie_bthome.ino            ← BLE BTHome V2 firmware (HA auto-discovery + buzzer, 12-18 months) 📡
+│   │   └── birdie_bthome.ino            ← BLE BTHome V2 firmware (HA auto-discovery + buzzer, ~10–14 months with MOSFET) 📡
 │   ├── birdie_standalone_v2/
-│   │   └── birdie_standalone_v2.ino     ← Standalone Arduino C++ firmware (v2 + battery alert + FRC + buzzer, 8-18 months) ⭐
+│   │   └── birdie_standalone_v2.ino     ← Standalone Arduino C++ firmware (v2 + battery alert + FRC + buzzer, ~12–16 months with MOSFET) ⭐
 │   ├── birdie_zigbee/
-│   │   └── birdie_zigbee.ino            ← Native ESP32-C6 Zigbee 3.0 firmware (ZHA / Zigbee2MQTT, 14-20 months) 📻
-│   └── birdie_standalone/
-│       └── birdie_standalone.ino        ← Standalone Arduino C++ firmware (v1 cycle + battery monitoring, 18-24 months)
+│   │   └── birdie_zigbee.ino            ← Native ESP32-C6 Zigbee 3.0 firmware (ZHA / Zigbee2MQTT, ~10–14 months with MOSFET) 📻
+│   ├── birdie_standalone/
+│   │   └── birdie_standalone.ino        ← Standalone Arduino C++ firmware (v1 cycle + battery monitoring, ~18 months with MOSFET)
+│   └── birdie_hardware_test/
+│       └── birdie_hardware_test.ino     ← Hardware test bench without Deep-Sleep (validates I2C, ADC, MOSFET, servo, buzzer) 🧪
+├── hardware/
+│   ├── PCB_CARRIER_BOARD.md             ← Custom 71×30 mm PCB fabrication, soldering & pinout guide
+│   ├── birdie_carrier_71x30.kicad_pcb   ← KiCad 8 PCB layout
+│   ├── gerber_birdie_carrier_71x30.zip  ← JLCPCB-ready Gerber archive
+│   ├── make_perfect_gerber.py           ← Gerber & Excellon generator script
+│   ├── bom_birdie_carrier.csv           ← Bill of Materials (BOM)
+│   └── cpl_birdie_carrier.csv           ← Component Placement List (CPL)
 ├── homeassistant/
 │   └── templates.yaml                   ← HA template sensors (CO2, Temp, Humidity, Battery voltage & %)
 ├── docker/
@@ -726,7 +777,7 @@ birdie-diy/
 | **Power** | 3x AAA batteries or mains | USB-C rechargeable LiPo battery or permanent USB |
 | **Enclosure design** | Danish recycled plastic | Printable 3D files + editable OpenSCAD + multi-plate 3MF |
 | **Customization** | None | 100% open-source, modifiable firmware |
-| **Battery life** | ~6 months (AAA batteries) | **Up to 18–24 months** standalone or 12–18 months on BLE/Zigbee 🏆 |
+| **Battery life** | ~6 months (AAA batteries) | **~1–2 weeks** (standard setup) or **~10–18 months** with 5V MOSFET cutoff (estimates) 🏆 |
 
 The main strength of this DIY version is its **total flexibility**: you can use it as a fully disconnected, radio-free portable device (ideal for schools or bedrooms), as an ultra-low-power beacon connected to Home Assistant over Bluetooth/Zigbee, or over classic Wi-Fi.
 
@@ -741,10 +792,10 @@ Here are the hardware optimizations being considered for future versions of the 
 * **Solution**: Add a small LDR photoresistor (**GL5516** or **GL5528**, ~€0.10) with a **10 kΩ** resistor on the free analog pin `GPIO1 (A1)`.
 * **Benefit**: Automatically blocks the servo's mechanical movements in the dark for total silence at night, and extends Deep-Sleep to maximize battery life.
 
-### 2. ⚡ Complete hardware cutoff of the 5V MT3608 boost (P-channel MOSFET)
-* **Observation**: The MT3608 boost converter has a constant idle leakage current of 0.2 to 0.5 mA even when the servo is still.
-* **Solution**: Insert a P-channel MOSFET (e.g. **AO3401A** or **IRLML6402**) or a mini *Load Switch* module driven by a GPIO to cut the 5V outside the 2 seconds of rotation.
-* **Benefit**: Standby consumption reduced to 0.0 µA on the motor line, pushing battery life to **more than 2 to 3 years**.
+### 2. ⚡ Complete hardware cutoff of the 5V boost (P-channel MOSFET)
+* **Observation**: The 5V boost converter has an idle leakage current (0.2 to 0.5 mA) and the SG90 servo draws ~5 to 8 mA even when stationary.
+* **Solution**: Insert a P-channel MOSFET (e.g. **AO3401A** or **IRLML6402**) driven by `GPIO1` to cut 5V outside the 2 seconds of rotation — **now implemented on the [PCB Carrier Board](./hardware/PCB_CARRIER_BOARD.md)** (final 5V boost validation in progress).
+* **Benefit**: Standby consumption reduced to 0.0 µA on the motor line, bringing estimated battery life to **~10 to 18 months on an 18650 cell** (2600 mAh).
 
 ### 3. 🪛 Snap-fit 3D enclosure without screws
 * **Observation**: Not everyone has a soldering iron to install the M3 brass threaded inserts.
