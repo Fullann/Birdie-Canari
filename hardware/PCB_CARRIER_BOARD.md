@@ -90,7 +90,7 @@ Le TP4056 coupe automatiquement la charge dès que la batterie atteint exactemen
 ### B. Petits éléments à commander pour fabriquer le Carrier Board
 | Repère | Désignation | Spécifications | Où commander ? | Prix estimé |
 |---|---|---|---|---|
-| **PCB** | **5x Circuits imprimés sur-mesure** | 71×30 mm, double face, 1.6 mm, FR4, HASL sans plomb | **JLCPCB.com** (via [`gerber_birdie_carrier_71x30.zip`](file:///Users/fullann/Documents/GitHub/Birdie-Canari/hardware/gerber_birdie_carrier_71x30.zip)) | **~5,00 €** (les 5 cartes livrées) |
+| **PCB** | **5x Circuits imprimés sur-mesure** | 71×30 mm, double face, 1.6 mm, FR4, HASL sans plomb | **JLCPCB.com** (via [`gerber_birdie_carrier_71x30.zip`](./gerber_birdie_carrier_71x30.zip)) | **~5,00 €** (les 5 cartes livrées) |
 | **U2** | **Mini Module Step-Up Boost 5V** | Élévateur compact 3.7V $\rightarrow$ 5.0V (4 pins : VIN, GND, 5V, GND) | AliExpress / Amazon (lot de 5) | **~1,50 € à 2,50 €** |
 | **Q1** | **Transistor MOSFET Canal P** | **AO3401A** (SOT-23, $-30\text{V}$, $-4.2\text{A}$) | LCSC `C15127` / AliExpress (lot de 10-20) | **~0,80 € à 1,00 €** |
 | **R1, R2** | **2x Résistances 100 kΩ 1%** | Format SMD 0805 (pont diviseur batterie) | LCSC `C17407` / AliExpress (bande de 10) | **~0,30 €** |
@@ -135,7 +135,7 @@ Pour brancher vos périphériques sur la carte sans la moindre hésitation :
 
 1. Rendez-vous sur [**JLCPCB.com**](https://jlcpcb.com).
 2. Cliquez sur **"Order Now"** puis glissez-déposez l'archive :  
-   👉 [`hardware/gerber_birdie_carrier_71x30.zip`](file:///Users/fullann/Documents/GitHub/Birdie-Canari/hardware/gerber_birdie_carrier_71x30.zip)
+   👉 [`hardware/gerber_birdie_carrier_71x30.zip`](./gerber_birdie_carrier_71x30.zip)
 3. La visionneuse affiche instantanément votre carte $71.0 \times 30.0\text{ mm}$ avec ses coins arrondis.
 4. **Options à laisser par défaut :**
    - **Dimensions :** $71 \times 30\text{ mm}$ (détecté automatiquement)

@@ -665,7 +665,7 @@ L'intégration mécanique et électronique tire pleinement parti du boîtier cyl
 
 ## 🔌 PCB Sur-Mesure (Carrier Board 71×30 mm) & Retour Terrain
 
-Un **PCB double face sur-mesure (71 × 30 mm)** remplaçant les câbles volants et intégrant la coupure matérielle P-MOSFET (AO3401A sur `GPIO1`) est disponible dans [`hardware/PCB_CARRIER_BOARD.md`](./hardware/PCB_CARRIER_BOARD.md). Le dossier [`hardware/`](./hardware/) inclut les fichiers Gerber prêts pour JLCPCB ([`gerber_birdie_carrier_71x30.zip`](./hardware/gerber_birdie_carrier_71x30.zip)), le fichier KiCad, la BOM/CPL ainsi que le firmware de validation [`arduino/birdie_hardware_test/birdie_hardware_test.ino`](./arduino/birdie_hardware_test/birdie_hardware_test.ino).
+Un **PCB double face sur-mesure (71 × 30 mm)** remplaçant les câbles volants et intégrant la coupure matérielle P-MOSFET (AO3401A sur `GPIO1`) est disponible dans [`hardware/PCB_CARRIER_BOARD.md`](./hardware/PCB_CARRIER_BOARD.md). Le dossier [`hardware/`](./hardware/) inclut les fichiers Gerber prêts pour JLCPCB ([`gerber_birdie_carrier_71x30.zip`](./hardware/gerber_birdie_carrier_71x30.zip)), le script générateur Gerber, la BOM/CPL ainsi que le firmware de validation [`arduino/birdie_hardware_test/birdie_hardware_test.ino`](./arduino/birdie_hardware_test/birdie_hardware_test.ino).
 
 ### 🧪 Retour terrain (prototype en cours de finalisation)
 
@@ -707,7 +707,6 @@ birdie-diy/
 │       └── birdie_hardware_test.ino     ← Banc d'essai matériel sans Deep-Sleep (validation I2C, ADC, MOSFET, servo, buzzer) 🧪
 ├── hardware/
 │   ├── PCB_CARRIER_BOARD.md             ← Guide fabrication, soudure et brochage du PCB 71×30 mm
-│   ├── birdie_carrier_71x30.kicad_pcb   ← Fichier PCB KiCad 8
 │   ├── gerber_birdie_carrier_71x30.zip  ← Archive Gerber prête pour JLCPCB
 │   ├── make_perfect_gerber.py           ← Script générateur des fichiers Gerber & Excellon
 │   ├── bom_birdie_carrier.csv           ← Nomenclature (BOM)
@@ -726,7 +725,9 @@ birdie-diy/
     │   ├── body.stl
     │   ├── case.stl
     │   ├── axe.stl
-    │   └── box-code.scad
+    │   ├── box-code.scad
+    │   ├── pcb_test_template.scad       ← Gabarit OpenSCAD de vérification des glissières PCB
+    │   └── pcb_test_template.stl        ← Gabarit 3D STL du PCB 71×30 mm
     └── support/                         ← Support de table et source OpenSCAD
         ├── pied.stl
         └── pied-code.scad

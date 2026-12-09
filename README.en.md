@@ -692,7 +692,7 @@ The mechanical and electronic integration takes full advantage of the cylindrica
 
 ## 🔌 Custom PCB (71×30 mm Carrier Board) & Field Feedback
 
-A **custom 2-layer PCB (71 × 30 mm)** that replaces loose wires and integrates the P-MOSFET hardware cutoff (AO3401A on `GPIO1`) is available in [`hardware/PCB_CARRIER_BOARD.md`](./hardware/PCB_CARRIER_BOARD.md). The [`hardware/`](./hardware/) directory includes JLCPCB-ready Gerbers ([`gerber_birdie_carrier_71x30.zip`](./hardware/gerber_birdie_carrier_71x30.zip)), the KiCad layout, BOM/CPL files, and the hardware validation firmware [`arduino/birdie_hardware_test/birdie_hardware_test.ino`](./arduino/birdie_hardware_test/birdie_hardware_test.ino).
+A **custom 2-layer PCB (71 × 30 mm)** that replaces loose wires and integrates the P-MOSFET hardware cutoff (AO3401A on `GPIO1`) is available in [`hardware/PCB_CARRIER_BOARD.md`](./hardware/PCB_CARRIER_BOARD.md). The [`hardware/`](./hardware/) directory includes JLCPCB-ready Gerbers ([`gerber_birdie_carrier_71x30.zip`](./hardware/gerber_birdie_carrier_71x30.zip)), the Gerber generator script, BOM/CPL files, and the hardware validation firmware [`arduino/birdie_hardware_test/birdie_hardware_test.ino`](./arduino/birdie_hardware_test/birdie_hardware_test.ino).
 
 ### 🧪 Field Feedback (prototype currently being finalized)
 
@@ -734,7 +734,6 @@ birdie-diy/
 │       └── birdie_hardware_test.ino     ← Hardware test bench without Deep-Sleep (validates I2C, ADC, MOSFET, servo, buzzer) 🧪
 ├── hardware/
 │   ├── PCB_CARRIER_BOARD.md             ← Custom 71×30 mm PCB fabrication, soldering & pinout guide
-│   ├── birdie_carrier_71x30.kicad_pcb   ← KiCad 8 PCB layout
 │   ├── gerber_birdie_carrier_71x30.zip  ← JLCPCB-ready Gerber archive
 │   ├── make_perfect_gerber.py           ← Gerber & Excellon generator script
 │   ├── bom_birdie_carrier.csv           ← Bill of Materials (BOM)
@@ -753,7 +752,9 @@ birdie-diy/
     │   ├── body.stl
     │   ├── case.stl
     │   ├── axe.stl
-    │   └── box-code.scad
+    │   ├── box-code.scad
+    │   ├── pcb_test_template.scad       ← OpenSCAD PCB rail fit test template
+    │   └── pcb_test_template.stl        ← 3D STL test template for the 71×30 mm PCB
     └── support/                         ← Desk stand and OpenSCAD source
         ├── pied.stl
         └── pied-code.scad
